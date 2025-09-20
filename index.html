@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Синтезатор звуков мыши</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 30px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 600px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .mouse-emoji {
+            text-align: center;
+            font-size: 4em;
+            margin-bottom: 30px;
+            animation: bounce 2s infinite;
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .sound-btn {
+            background: linear-gradient(145deg, #f0f0f0, #e0e0e0);
+            border: none;
+            border-radius: 15px;
+            padding: 20px 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1em;
+            font-weight: 600;
+            color: #555;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .sound-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        .sound-btn:active {
+            transform: scale(0.95);
+        }
+
+        .sound-btn.playing {
+            background: linear-gradient(145deg, #667eea, #764ba2);
+            color: white;
+            animation: pulse 0.5s ease;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        .slider-group {
+            margin-bottom: 20px;
+        }
+
+        .slider-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #666;
+            font-weight: 500;
+        }
+
+        .slider {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #ddd;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #667eea, #764ba2);
+            cursor: pointer;
+        }
+
+        .slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #667eea, #764ba2);
+            cursor: pointer;
+        }
+
+        .value-display {
+            display: inline-block;
+            margin-left: 10px;
+            color: #764ba2;
+            font-weight: 600;
+        }
+
+        .info {
+            text-align: center;
+            color: #888;
+            font-size: 0.9em;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Синтезатор звуков мыши</h1>
+        <div class="mouse-emoji">🐭</div>
+        
+        <div class="controls">
+            <button class="sound-btn" data-sound="squeak1">Писк 1</button>
+            <button class="sound-btn" data-sound="squeak2">Писк 2</button>
+            <button class="sound-btn" data-sound="squeak3">Писк 3</button>
+            <button class="sound-btn" data-sound="chirp">Щебетание</button>
+            <button class="sound-btn" data-sound="distress">Тревога</button>
+            <button class="sound-btn" data-sound="happy">Довольный</button>
+            <button class="sound-btn" data-sound="ultrasonic">Ультразвук</button>
+            <button class="sound-btn" data-sound="social">Общение</button>
+        </div>
+
+        <div class="slider-group">
+            <label>Высота звука: <span class="value-display" id="pitchValue">1.0</span></label>
+            <input type="range" class="slider" id="pitchSlider" min="0.5" max="2" step="0.1" value="1">
+        </div>
+
+        <div class="slider-group">
+            <label>Громкость: <span class="value-display" id="volumeValue">0.5</span></label>
+            <input type="range" class="slider" id="volumeSlider" min="0" max="1" step="0.1" value="0.5">
+        </div>
+
+        <div class="info">
+            Нажимайте кнопки для воспроизведения звуков мыши.<br>
+            Регулируйте высоту и громкость для разнообразия.
+        </div>
+    </div>
+
+    <script>
+        // Создаем аудио контекст
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        
+        // Параметры для управления
+        let pitchMultiplier = 1;
+        let volume = 0.5;
+
+        // Функция для создания звука мыши
+        function createMouseSound(type) {
+            const now = audioContext.currentTime;
+            
+            // Для звуков с несколькими осцилляторами
+            if (type === 'chirp') {
+                // Щебетание
+                for(let i = 0; i < 5; i++) {
+                    const chirpOsc = audioContext.createOscillator();
+                    const chirpGain = audioContext.createGain();
+                    const chirpFilter = audioContext.createBiquadFilter();
+                    
+                    chirpFilter.type = 'bandpass';
+                    chirpFilter.frequency.value = 3000;
+                    chirpFilter.Q.value = 2;
+                    
+                    chirpOsc.connect(chirpFilter);
+                    chirpFilter.connect(chirpGain);
+                    chirpGain.connect(audioContext.destination);
+                    
+                    const startTime = now + (i * 0.04);
+                    chirpOsc.frequency.setValueAtTime((3500 + i * 200) * pitchMultiplier, startTime);
+                    chirpOsc.frequency.exponentialRampToValueAtTime((4000 + i * 200) * pitchMultiplier, startTime + 0.02);
+                    chirpGain.gain.setValueAtTime(0, startTime);
+                    chirpGain.gain.linearRampToValueAtTime(volume * 0.2, startTime + 0.005);
+                    chirpGain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.02);
+                    
+                    chirpOsc.start(startTime);
+                    chirpOsc.stop(startTime + 0.021);
+                }
+                return;
+            }
+            
+            if (type === 'happy') {
+                // Довольный звук (серия коротких писков)
+                for(let i = 0; i < 3; i++) {
+                    const happyOsc = audioContext.createOscillator();
+                    const happyGain = audioContext.createGain();
+                    const happyFilter = audioContext.createBiquadFilter();
+                    
+                    happyFilter.type = 'bandpass';
+                    happyFilter.frequency.value = 3000;
+                    happyFilter.Q.value = 2;
+                    
+                    happyOsc.connect(happyFilter);
+                    happyFilter.connect(happyGain);
+                    happyGain.connect(audioContext.destination);
+                    
+                    const startTime = now + (i * 0.08);
+                    happyOsc.frequency.setValueAtTime(2800 * pitchMultiplier, startTime);
+                    happyOsc.frequency.exponentialRampToValueAtTime(3200 * pitchMultiplier, startTime + 0.03);
+                    happyGain.gain.setValueAtTime(0, startTime);
+                    happyGain.gain.linearRampToValueAtTime(volume * 0.25, startTime + 0.01);
+                    happyGain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.04);
+                    
+                    happyOsc.start(startTime);
+                    happyOsc.stop(startTime + 0.041);
+                }
+                return;
+            }
+            
+            // Для остальных звуков используем один осциллятор
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            const filter = audioContext.createBiquadFilter();
+            
+            // Настраиваем фильтр для более реалистичного звука
+            filter.type = 'bandpass';
+            filter.frequency.value = 3000;
+            filter.Q.value = 2;
+            
+            // Подключаем узлы
+            oscillator.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            // Настройки для разных типов звуков
+            switch(type) {
+                case 'squeak1':
+                    // Короткий высокий писк
+                    oscillator.frequency.setValueAtTime(2800 * pitchMultiplier, now);
+                    oscillator.frequency.exponentialRampToValueAtTime(3500 * pitchMultiplier, now + 0.05);
+                    oscillator.frequency.exponentialRampToValueAtTime(2500 * pitchMultiplier, now + 0.1);
+                    gainNode.gain.setValueAtTime(0, now);
+                    gainNode.gain.linearRampToValueAtTime(volume * 0.3, now + 0.01);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    oscillator.start(now);
+                    oscillator.stop(now + 0.11);
+                    break;
+                    
+                case 'squeak2':
+                    // Двойной писк
+                    oscillator.frequency.setValueAtTime(3200 * pitchMultiplier, now);
+                    oscillator.frequency.exponentialRampToValueAtTime(4000 * pitchMultiplier, now + 0.03);
+                    oscillator.frequency.setValueAtTime(3200 * pitchMultiplier, now + 0.06);
+                    oscillator.frequency.exponentialRampToValueAtTime(4000 * pitchMultiplier, now + 0.09);
+                    gainNode.gain.setValueAtTime(0, now);
+                    gainNode.gain.linearRampToValueAtTime(volume * 0.25, now + 0.01);
+                    gainNode.gain.setValueAtTime(0, now + 0.04);
+                    gainNode.gain.linearRampToValueAtTime(volume * 0.25, now + 0.06);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    oscillator.start(now);
+                    oscillator.stop(now + 0.11);
+                    break;
+                    
+                case 'squeak3':
+                    // Длинный писк
+                    oscillator.frequency.setValueAtTime(2500 * pitchMultiplier, now);
+                    oscillator.frequency.exponentialRampToValueAtTime(3800 * pitchMultiplier, now + 0.1);
+                    oscillator.frequency.exponentialRampToValueAtTime(2000 * pitchMultiplier, now + 0.2);
+                    gainNode.gain.setValueAtTime(0, now);
+                    gainNode.gain.linearRampToValueAtTime(volume * 0.35, now + 0.02);
+                    gainNode.gain.setValueAtTime(volume * 0.35, now + 0.15);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    oscillator.start(now);
+                    oscillator.stop(now + 0.21);
+                    break;
+                    
+                case 'distress':
+                    // Тревожный звук
+                    oscillator.frequency.setValueAtTime(4000 * pitchMultiplier, now);
+                    oscillator.frequency.linearRampToValueAtTime(5000 * pitchMultiplier, now + 0.05);
+                    oscillator.frequency.linearRampToValueAtTime(3500 * pitchMultiplier, now + 0.1);
+                    oscillator.frequency.linearRampToValueAtTime(4500 * pitchMultiplier, now + 0.15);
+                    gainNode.gain.setValueAtTime(0, now);
+                    gainNode.gain.linearRampToValueAtTime(volume * 0.4, now + 0.01);
+                    gainNode.gain.setValueAtTime(volume * 0.4, now + 0.14);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    oscillator.start(now);
+                    oscillator.stop(now + 0.16);
+                    break;
+                    
+                case 'ultrasonic':
+                    // Ультразвуковой писк (на грани слышимости)
+                    oscillator.frequency.setValueAtTime(15000 * pitchMultiplier, now);
+                    oscillator.frequency.exponentialRampToValueAtTime(18000 * pitchMultiplier, now + 0.05);
+                    oscillator.frequency.exponentialRampToValueAtTime(14000 * pitchMultiplier, now + 0.1);
+                    gainNode.gain.setValueAtTime(0, now);
+                    gainNode.gain.linearRampToValueAtTime(volume * 0.15, now + 0.01);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    oscillator.start(now);
+                    oscillator.stop(now + 0.11);
+                    break;
+                    
+                case 'social':
+                    // Социальный звук (сложная модуляция)
+                    const lfo = audioContext.createOscillator();
+                    const lfoGain = audioContext.createGain();
+                    
+                    lfo.frequency.value = 20;
+                    lfoGain.gain.value = 300;
+                    
+                    lfo.connect(lfoGain);
+                    lfoGain.connect(oscillator.frequency);
+                    
+                    oscillator.frequency.setValueAtTime(3000 * pitchMultiplier, now);
+                    oscillator.frequency.exponentialRampToValueAtTime(3500 * pitchMultiplier, now + 0.15);
+                    gainNode.gain.setValueAtTime(0, now);
+                    gainNode.gain.linearRampToValueAtTime(volume * 0.3, now + 0.02);
+                    gainNode.gain.setValueAtTime(volume * 0.3, now + 0.13);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+                    
+                    lfo.start(now);
+                    lfo.stop(now + 0.15);
+                    oscillator.start(now);
+                    oscillator.stop(now + 0.16);
+                    break;
+            }
+        }
+
+        // Обработчики для кнопок
+        document.querySelectorAll('.sound-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                // Визуальная обратная связь
+                this.classList.add('playing');
+                setTimeout(() => this.classList.remove('playing'), 300);
+                
+                // Воспроизводим звук
+                const soundType = this.dataset.sound;
+                createMouseSound(soundType);
+            });
+        });
+
+        // Обработчики для слайдеров
+        const pitchSlider = document.getElementById('pitchSlider');
+        const pitchValue = document.getElementById('pitchValue');
+        const volumeSlider = document.getElementById('volumeSlider');
+        const volumeValue = document.getElementById('volumeValue');
+
+        pitchSlider.addEventListener('input', function() {
+            pitchMultiplier = parseFloat(this.value);
+            pitchValue.textContent = this.value;
+        });
+
+        volumeSlider.addEventListener('input', function() {
+            volume = parseFloat(this.value);
+            volumeValue.textContent = this.value;
+        });
+
+        // Инициализация аудио контекста при первом взаимодействии
+        document.addEventListener('click', function initAudio() {
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+        }, { once: true });
+    </script>
+</body>
+</html>
